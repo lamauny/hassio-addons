@@ -23,16 +23,28 @@ jobs:
   init:
     name: Initialize builds
     runs-on: ubuntu-latest
+    # Via workflow_run : seulement si "Auto Update" a réussi ET a poussé un commit
+    # (sinon github.sha == head_sha et il n'y a rien de nouveau à construire)
+    if: >-
+      github.event_name != 'workflow_run' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.head_sha != github.sha)
     outputs:
       changed: ${{ steps.filter.outputs.changed }}
       changed_apps: ${{ steps.filter.outputs.changed_apps }}
     steps:
       - name: Check out the repository
         uses: actions/checkout@v7.0.1
+        with:
+          fetch-depth: 0
 
       - name: Get changed files
         id: changed_files
         uses: tj-actions/changed-files@v47
+        with:
+          # Via workflow_run : compare avec le commit sur lequel "Auto Update" a démarré,
+          # pour couvrir tous les commits qu'il a poussés
+          base_sha: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || '' }}
 
       - name: Find app directories
         id: apps
@@ -89,5 +101,6 @@ jobs:
     uses: ./.github/workflows/build-app.yaml
     with:
       app: ${{ matrix.app }}
-      publish: ${{ github.event_name == 'push' }}
+      # Publie partout sauf sur les pull requests (push, workflow_run, workflow_dispatch)
+      publish: ${{ github.event_name != 'pull_request' }}
     secrets: inherit
